@@ -10,6 +10,8 @@ import { audio } from './audio.js';
 import { makeLabel } from './props.js';
 import { RANTS } from './data/rooms.js';
 import { showIntro, showShop } from './screens.js';
+import { openMenu } from './a11y.js';
+import { onSetting } from './settings.js';
 
 const canvas = document.getElementById('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -72,7 +74,7 @@ function interact(it) {
   if (it.kind === 'exhibit') { game.seen.add(it.data.id); ui.showPanel(it.data, it.room); }
   else if (it.kind === 'jukebox') ui.showInfo('♪ ' + it.data.title, it.data.lines);
   else if (it.kind === 'fragment') collect(it.room);
-  else if (it.kind === 'terminal') rage();
+  else if (it.kind === 'terminal') rage(it);
   else if (it.kind === 'counter') openShop();
   else if (it.kind === 'wizz') {
     audio.sfx('wizz'); ui.effect('shake'); ui.toast('WIZZ !', 900);
@@ -104,10 +106,10 @@ function passiveEggs(p) {
 
 // --- R : râler. Une mécanique à part entière.
 const MARIANNE = { pitch: 0.4, rate: 0.85 };
-function rage() {
+function rage(target = near) {
   player.rage = 0.8;
   audio.sfx('rage');
-  const terminal = near && near.kind === 'terminal' && !near.raged ? near : null;
+  const terminal = target && target.kind === 'terminal' && !target.raged ? target : null;
   if (terminal) {
     terminal.raged = true;
     game.rages++;
@@ -191,13 +193,75 @@ const memory = {
   },
 };
 
+// --- Visite automatique : Espace = étape suivante, le joueur suit un rail.
+const auto = { path: null, seg: 0, stop: null };
+function nextStop() {
+  for (const r of world.rooms) {
+    if (r.index > 0 && world.doors[r.index - 1].locked) break;
+    const ex = world.interactables.find((it) => it.room === r.index && it.kind === 'exhibit' && !game.seen.has(it.data.id));
+    if (ex) return ex;
+    const t = r.terminals && r.terminals.find((x) => !x.raged);
+    if (t) return t;
+    if (r.fragment && r.fragment.active && !game.fragments.has(r.index)) return r.fragment;
+    if (ROOMS[r.index].counter && !game.certificate) return world.interactables.find((it) => it.kind === 'counter');
+  }
+  return null;
+}
+function autoNext() {
+  if (ui.panelOpen) ui.closePanel();
+  if (auto.path) return;
+  const stop = nextStop();
+  if (!stop) { ui.toast('Visite terminée ! Le musée est à vous.'); return; }
+  let dest = stop.stand;
+  if (!dest) {
+    const c = world.rooms[stop.room].center;
+    dest = stop.pos.clone().setY(0).add(new THREE.Vector3(c.x - stop.pos.x, 0, c.z - stop.pos.z).normalize().multiplyScalar(1.6));
+  }
+  auto.path = world.route(player.position, dest); auto.seg = 0; auto.stop = stop;
+}
+function autoUpdate(dt) {
+  if (!auto.path) return false;
+  const p = player.position, b = auto.path[auto.seg + 1];
+  if (!b) {
+    const stop = auto.stop; auto.path = null;
+    player.facing = Math.atan2(stop.pos.x - p.x, stop.pos.z - p.z);
+    rig.yaw = player.facing + Math.PI;
+    interact(stop);
+    return true;
+  }
+  const to = new THREE.Vector3(b.x - p.x, 0, b.z - p.z), dist = to.length(), speed = 6;
+  if (dist < speed * dt) { player.teleport(b); auto.seg++; return true; }
+  to.normalize();
+  player.teleport(p.addScaledVector(to, speed * dt));
+  player.velocity.copy(to).multiplyScalar(speed);
+  player.facing = Math.atan2(to.x, to.z);
+  player.animate(dt);
+  return true;
+}
+
+// --- Pause / menu accessibilité (Échap).
+addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || state !== 'museum') return;
+  if (ui.panelOpen) { ui.closePanel(); return; }
+  state = 'pause';
+  openMenu({ onClose: () => { state = 'museum'; canvas.focus?.(); } });
+});
+
+function applyQuality() {
+  const high = settings.quality === 'high';
+  renderer.setPixelRatio(high ? Math.min(devicePixelRatio, 1.5) : 1);
+  sun.castShadow = high;
+  resize();
+}
+onSetting((k) => { if (k === 'quality') applyQuality(); if (k === 'autoVisit' && settings.autoVisit) ui.toast('Visite automatique : appuyez sur Espace'); });
+
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
-resize();
+applyQuality();
 
 const timer = new THREE.Timer();
 let time = 0, routeT = 0, stepT = 0;
@@ -229,7 +293,8 @@ renderer.setAnimationLoop((now) => {
   if (input.hit('KeyG')) guide.toggle();
   if (input.hit('Tab')) ui.notebookOpen = !ui.notebookOpen;
 
-  player.update(dt, input, rig.yaw, world.octree);
+  if (settings.autoVisit && input.hit('Space')) autoNext();
+  if (!autoUpdate(dt)) player.update(dt, input, rig.yaw, world.octree);
   const p = player.position;
   rig.update(dt, input, p.clone().setY(p.y + 1.5), world.octree);
   sun.position.set(p.x + 6, p.y + 14, p.z + 4);
@@ -245,7 +310,8 @@ renderer.setAnimationLoop((now) => {
   world.update(time, dt);
 
   near = ui.panelOpen ? null : findNear(p);
-  ui.hint(near && near.label, near && near.kind === 'terminal' ? 'R' : 'E');
+  if (near) ui.hint(near.label, near.kind === 'terminal' ? 'R' : 'E');
+  else ui.hint(settings.autoVisit && !auto.path && !ui.panelOpen ? 'Étape suivante de la visite' : null, 'Espace');
   memory.update(dt);
 
   const obj = objective();

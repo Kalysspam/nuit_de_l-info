@@ -1,5 +1,6 @@
 import { ui } from './ui.js';
 import { settings } from './settings.js';
+import { openTextMode } from './a11y.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, settings.reducedMotion ? Math.min(ms, 60) : ms));
 
@@ -8,8 +9,10 @@ export function showIntro(onDone) {
   const scr = ui.el('section', { id: 'intro', class: 'screen', 'aria-label': 'Introduction' });
   scr.innerHTML = `<div class="term" role="log" aria-live="polite"><div id="termLines"></div>
     <form id="termForm" hidden><label for="termIn" id="termLabel"></label><input id="termIn" autocomplete="off" maxlength="60" /></form>
-    <p class="small">Entrée pour valider · Échap pendant la visite : menu ♿ (sous-titres, visite auto, mode texte)</p></div>`;
+    <p class="small">Entrée pour valider · Échap pendant la visite : menu ♿ (sous-titres, visite auto, mode texte)</p>
+    <button class="btn ghost" id="introText" type="button">Lire le musée en mode texte</button></div>`;
   ui.root.append(scr);
+  scr.querySelector('#introText').onclick = () => openTextMode(() => scr.querySelector('#termIn').focus());
   const lines = scr.querySelector('#termLines');
   const form = scr.querySelector('#termForm');
   const input = scr.querySelector('#termIn');

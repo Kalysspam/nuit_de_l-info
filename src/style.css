@@ -63,6 +63,7 @@ kbd { background: #2b2b3a; border: 1px solid #555; border-bottom-width: 3px; bor
 #intro label { display: block; margin-top: 0.8rem; }
 #intro input { width: 100%; background: transparent; color: #48ff7a; border: 0; border-bottom: 2px solid #48ff7a; font-family: inherit; font-size: 1.1rem; padding: 0.3rem 0; }
 #intro .small { color: #2fa552; font-size: 0.85rem; }
+#intro .btn.ghost { color: #48ff7a; border-color: #2fa552; margin-top: 0.5rem; }
 #menu .box, #shop .box, #textmode .box { width: min(640px, 100%); max-height: calc(100vh - 32px); overflow: auto; }
 #menu h2, #shop h2 { margin-top: 0; }
 #menu fieldset { border: 1px solid #444; border-radius: 8px; margin: 0 0 0.8rem; }

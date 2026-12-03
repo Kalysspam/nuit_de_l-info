@@ -1,6 +1,8 @@
 # MÉMOIRE VIVE — le musée 3D des réussites de l'Humanité (2006 → 2046)
 
-> Nuit de l'Info 2026 · sujet « Musée »
+> Nuit de l’Info 2026 · sujet « Musée »
+>
+> **Jouer en ligne : https://kalysspam.github.io/nuit_de_l-info/**
 
 En tapant n'importe quoi dans le prompt d'une IA obscure, vous voilà projeté·e en 2046.
 Visitez à la 3e personne le musée des réussites de l'Humanité, une décennie par salle, guidé·e par PIXEL.
@@ -101,3 +103,8 @@ public/models/      RobotExpressive.glb (CC0)
 ## Crédits
 
 Voir [CREDITS.md](CREDITS.md).
+
+## Déploiement
+
+Chaque push sur `main` construit le jeu et le publie sur GitHub Pages (`.github/workflows/deploy.yml`).
+À faire une seule fois par le propriétaire du dépôt : *Settings → Pages → Build and deployment → Source : **GitHub Actions***.

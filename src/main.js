@@ -6,6 +6,7 @@ import { Input, Player, CameraRig } from './player.js';
 import { Guide, PathLights } from './guide.js';
 import { ui } from './ui.js';
 import { settings } from './settings.js';
+import { audio } from './audio.js';
 
 const canvas = document.getElementById('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -67,6 +68,32 @@ function interact(it) {
   if (it.kind === 'exhibit') { game.seen.add(it.data.id); ui.showPanel(it.data, it.room); }
   else if (it.kind === 'jukebox') ui.showInfo('♪ ' + it.data.title, it.data.lines);
   else if (it.kind === 'fragment') collect(it.room);
+  else if (it.kind === 'wizz') {
+    audio.sfx('wizz'); ui.effect('shake'); ui.toast('WIZZ !', 900);
+  } else if (it.kind === 'npc') {
+    ui.say(it.data.text, it.data.lines[it.step++ % it.data.lines.length], { pitch: 0.9 });
+  }
+}
+
+// Easter eggs passifs (on marche dessus / on s'approche).
+function passiveEggs(p) {
+  let dancing = false;
+  for (const it of world.interactables) {
+    if (!it.passive) continue;
+    const d = Math.hypot(it.pos.x - p.x, it.pos.z - p.z);
+    if (it.kind === 'dance' && d < it.radius) dancing = true;
+    if (it.kind === 'pq' && !it.fallen && d < it.radius) {
+      it.fallen = true;
+      for (const r of it.rolls) r.userData.v.set((Math.random() - 0.5) * 4, 2 + Math.random() * 3, (Math.random() - 0.5) * 4 - 1);
+      audio.sfx('pq');
+      ui.toast('La réserve stratégique de 2020 s’effondre !');
+    }
+  }
+  if (dancing !== game.dancing) {
+    game.dancing = dancing;
+    guide.dance(dancing && guide.enabled);
+    if (dancing) ui.say('PIXEL', 'La Tecktonik ! Je connais tous les pas. Enfin, presque.');
+  }
 }
 
 function collect(roomIdx) {
@@ -75,8 +102,9 @@ function collect(roomIdx) {
   game.fragments.add(roomIdx);
   f.active = f.mesh.visible = f.light.visible = false;
   memory.value = memory.target();
+  audio.sfx('fragment');
   ui.toast(`Fragment de mémoire retrouvé ! (${game.fragments.size}/${TOTAL})`);
-  if (world.openDoor(roomIdx)) setTimeout(() => ui.toast('Une porte s’ouvre…'), 2300);
+  if (world.openDoor(roomIdx)) setTimeout(() => { audio.sfx('door'); ui.toast('Une porte s’ouvre…'); }, 1500);
 }
 
 // --- Souvenirs qui s'effacent : grayscale CSS sur le canvas uniquement.
@@ -101,7 +129,8 @@ addEventListener('resize', resize);
 resize();
 
 const timer = new THREE.Timer();
-let time = 0, routeT = 0;
+let time = 0, routeT = 0, stepT = 0;
+for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, () => audio.init(), { once: true });
 renderer.setAnimationLoop((now) => {
   timer.update(now);
   const dt = Math.min(timer.getDelta(), 0.05);
@@ -120,7 +149,12 @@ renderer.setAnimationLoop((now) => {
   rig.update(dt, input, p.clone().setY(p.y + 1.5), world.octree);
   sun.position.set(p.x + 6, p.y + 14, p.z + 4);
   sun.target.position.copy(p);
-  game.room = world.roomIndexAt(p.z);
+  const room = world.roomIndexAt(p.z);
+  if (room !== game.room) { game.room = room; audio.setStyle(ROOMS[room].music); }
+  if (player.jumped) audio.sfx('jump');
+  stepT -= dt;
+  if (player.onFloor && player.moving && stepT <= 0) { audio.sfx('step'); stepT = player.running ? 0.28 : 0.4; }
+  passiveEggs(p);
   guide.update(dt, p, game);
   world.update(time, dt);
 

@@ -16,6 +16,15 @@ npm run build             # build de prod dans dist/
 npm run preview           # sert le build de prod en local
 ```
 
+**Sous Windows (PowerShell 5)**, `&&` n'existe pas : lancer les commandes une par une.
+
+```powershell
+npm i
+npm run dev
+```
+
+Si `npm` n'est « pas reconnu » juste après l'installation de Node.js, fermer et rouvrir le terminal (ou VS Code) pour recharger le PATH.
+
 Le build est 100 % statique (aucun backend). On peut déposer `dist/` tel quel sur GitHub Pages ou Netlify (`base: './'` dans `vite.config.js`).
 
 ## Contrôles

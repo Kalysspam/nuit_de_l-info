@@ -7,6 +7,9 @@ import { Guide, PathLights } from './guide.js';
 import { ui } from './ui.js';
 import { settings } from './settings.js';
 import { audio } from './audio.js';
+import { makeLabel } from './props.js';
+import { RANTS } from './data/rooms.js';
+import { showIntro, showShop } from './screens.js';
 
 const canvas = document.getElementById('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -37,7 +40,8 @@ function teleport(v) { player.teleport(v); rig.snap(v.clone().setY(v.y + 1.5)); 
 teleport(new THREE.Vector3(0, 0, -4));
 
 const TOTAL = world.rooms.filter((r) => r.fragment).length;
-const game = { fragments: new Set(), rages: 0, certificate: false, seen: new Set(), room: 0 };
+const game = { fragments: new Set(), rages: 0, certificate: false, seen: new Set(), room: 0, conformity: 100, pseudo: '', prompt: '' };
+let state = 'intro';
 if (import.meta.env.DEV) window.__mv = { world, player, rig, guide, game, THREE, teleport, collect: (i) => collect(i) };
 
 function objective() {
@@ -56,7 +60,7 @@ let near = null;
 function findNear(p) {
   let best = null, bd = Infinity;
   for (const it of world.interactables) {
-    if (it.passive || (it.kind === 'fragment' && !it.active)) continue;
+    if (it.passive || (it.kind === 'fragment' && !it.active) || (it.kind === 'terminal' && it.raged)) continue;
     const d = Math.hypot(it.pos.x - p.x, it.pos.z - p.z);
     const r = it.kind === 'exhibit' || it.kind === 'jukebox' || it.kind === 'counter' ? 2.8 : 2.2;
     if (d < r && d < bd) { best = it; bd = d; }
@@ -68,6 +72,8 @@ function interact(it) {
   if (it.kind === 'exhibit') { game.seen.add(it.data.id); ui.showPanel(it.data, it.room); }
   else if (it.kind === 'jukebox') ui.showInfo('♪ ' + it.data.title, it.data.lines);
   else if (it.kind === 'fragment') collect(it.room);
+  else if (it.kind === 'terminal') rage();
+  else if (it.kind === 'counter') openShop();
   else if (it.kind === 'wizz') {
     audio.sfx('wizz'); ui.effect('shake'); ui.toast('WIZZ !', 900);
   } else if (it.kind === 'npc') {
@@ -95,6 +101,71 @@ function passiveEggs(p) {
     if (dancing) ui.say('PIXEL', 'La Tecktonik ! Je connais tous les pas. Enfin, presque.');
   }
 }
+
+// --- R : râler. Une mécanique à part entière.
+const MARIANNE = { pitch: 0.4, rate: 0.85 };
+function rage() {
+  player.rage = 0.8;
+  audio.sfx('rage');
+  const terminal = near && near.kind === 'terminal' && !near.raged ? near : null;
+  if (terminal) {
+    terminal.raged = true;
+    game.rages++;
+    terminal.screen.material = makeLabel('RÂLE NON RECONNU\nVeuillez reformuler\nvotre mécontentement.', { w: 0.9, h: 0.6, title: 'ERREUR ' + (400 + game.rages), accent: '#e74c3c', fg: '#ffcdd2' }).material;
+    audio.sfx('glitch'); ui.effect('glitch');
+    const left = 3 - game.rages;
+    if (left > 0) ui.say('M.A.R.I.A.N.N.E.', `Erreur ${400 + game.rages}. Râle non reconnu. ${left} ${left > 1 ? 'terminaux restants' : 'terminal restant'}.`, MARIANNE);
+    else {
+      ui.say('M.A.R.I.A.N.N.E.', 'Je… ne… comprends… pas. Le second degré n’est pas dans mes données. Ouverture… de… la… porte.', MARIANNE);
+      world.showFragment(3);
+      setTimeout(() => { audio.sfx('glitch'); ui.effect('glitch'); ui.toast('M.A.R.I.A.N.N.E. a planté. Un Fragment apparaît !'); }, 1200);
+    }
+    return;
+  }
+  const line = RANTS[(Math.random() * RANTS.length) | 0];
+  ui.say('Vous', line, { pitch: 1, rate: 1.1 });
+  if (game.room === 3 && game.rages < 3) { game.conformity = Math.max(0, game.conformity - 8); }
+  if (game.room === 4) setTimeout(() => ui.toast('Le Râleur Quantique vous remercie : +3 kWh ⚡'), 900);
+}
+
+// --- Salle 3 : Indice de Conformité (baisse quand on fait des trucs humains).
+function conformity(dt) {
+  if (game.room !== 3) { ui.meter(null); return; }
+  if (player.jumped) game.conformity -= 4;
+  if (player.running) game.conformity -= dt * 3;
+  if (game.dancing) game.conformity -= dt * 6;
+  game.conformity = Math.min(100, Math.max(0, game.conformity + dt * 0.8));
+  if (game.conformity < 30 && !game.lowWarned) {
+    game.lowWarned = true;
+    ui.say('M.A.R.I.A.N.N.E.', 'Indice de conformité critique. Vous êtes… très humain. Ce n’est pas un compliment.', MARIANNE);
+  }
+  ui.meter(game.conformity);
+}
+
+// --- Boutique et certificat.
+function openShop() {
+  game.certificate = true;
+  state = 'pause';
+  audio.sfx('win');
+  showShop({ pseudo: game.pseudo, prompt: game.prompt, fragments: game.fragments.size, total: TOTAL, seen: game.seen.size }, () => {
+    state = 'museum';
+    ui.say('PIXEL', 'Le musée reste ouvert. Revisitez librement, et n’oubliez pas de râler un peu.');
+  });
+}
+
+// --- Code Konami : Mode Baguette.
+const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
+let konami = 0;
+addEventListener('keydown', (e) => {
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  konami = k === KONAMI[konami] ? konami + 1 : k === KONAMI[0] ? 1 : 0;
+  if (konami === KONAMI.length) {
+    konami = 0; game.baguette = !game.baguette;
+    player.setBaguette(game.baguette);
+    audio.sfx('ding');
+    ui.toast(game.baguette ? 'Mode Baguette activé 🥖' : 'Mode Baguette désactivé');
+  }
+});
 
 function collect(roomIdx) {
   const f = world.rooms[roomIdx].fragment;
@@ -131,16 +202,30 @@ resize();
 const timer = new THREE.Timer();
 let time = 0, routeT = 0, stepT = 0;
 for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, () => audio.init(), { once: true });
+ui.hud({ room: 0, objective: '…', fragments: 0, total: TOTAL, seen: game.seen });
+showIntro(({ pseudo, prompt }) => {
+  game.pseudo = pseudo; game.prompt = prompt;
+  audio.init();
+  state = 'museum';
+  canvas.focus?.();
+});
 renderer.setAnimationLoop((now) => {
   timer.update(now);
   const dt = Math.min(timer.getDelta(), 0.05);
   time += dt;
 
+  if (state !== 'museum') {
+    world.update(time, dt);
+    renderer.render(scene, camera);
+    input.endFrame();
+    return;
+  }
   input.enabled = !ui.panelOpen;
   if (input.hit('KeyE')) {
     if (ui.panelOpen) ui.closePanel();
     else if (near) interact(near);
   }
+  if (input.hit('KeyR') && !ui.panelOpen) rage();
   if (input.hit('KeyG')) guide.toggle();
   if (input.hit('Tab')) ui.notebookOpen = !ui.notebookOpen;
 
@@ -155,11 +240,12 @@ renderer.setAnimationLoop((now) => {
   stepT -= dt;
   if (player.onFloor && player.moving && stepT <= 0) { audio.sfx('step'); stepT = player.running ? 0.28 : 0.4; }
   passiveEggs(p);
+  conformity(dt);
   guide.update(dt, p, game);
   world.update(time, dt);
 
   near = ui.panelOpen ? null : findNear(p);
-  ui.hint(near && near.label);
+  ui.hint(near && near.label, near && near.kind === 'terminal' ? 'R' : 'E');
   memory.update(dt);
 
   const obj = objective();

@@ -51,9 +51,9 @@ export const ui = {
     meter.querySelector('.fill').style.width = value + '%';
   },
 
-  hint(text) {
+  hint(text, key = 'E') {
     if (!text) { hint.hidden = true; return; }
-    const html = `<kbd>E</kbd> ${esc(text)}`;
+    const html = `<kbd>${key}</kbd> ${esc(text)}`;
     if (hint.innerHTML !== html) hint.innerHTML = html;
     hint.hidden = false;
   },

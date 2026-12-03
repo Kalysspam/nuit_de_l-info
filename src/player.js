@@ -148,11 +148,13 @@ export class CameraRig {
     this.target = new THREE.Vector3();
     this.ray = new THREE.Ray();
   }
+  snap(focus) { this.target.copy(focus); this.snapped = true; }
   update(dt, input, focus, octree) {
     this.yaw -= input.drag.x * 0.005;
     this.pitch = THREE.MathUtils.clamp(this.pitch + input.drag.y * 0.004, -0.1, 1.2);
     this.dist = THREE.MathUtils.clamp(this.dist + input.wheel * 0.6, 2.5, 12);
-    this.target.lerp(focus, 1 - Math.exp(-dt * 10));
+    if (!this.snapped) this.target.lerp(focus, 1 - Math.exp(-dt * 10));
+    this.snapped = false;
     const dir = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));
     let want = this.dist;
     this.ray.set(this.target, dir);

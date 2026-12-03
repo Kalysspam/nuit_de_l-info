@@ -47,7 +47,8 @@ export function buildWorld(scene) {
     crossWall(w, room.z1, i < ROOMS.length - 1, pal.wall, collision);
     box(w - 0.6, 0.12, 0.1, pal.accent, 0, 0.06, room.z1 + 0.3, decor, 0.6);
 
-    const light = new THREE.PointLight(pal.light, 90, 0, 1.6);
+    const bright = new THREE.Color(pal.floor).getHSL({}).l > 0.5;
+    const light = new THREE.PointLight(pal.light, bright ? 35 : 90, 0, 1.6);
     light.position.set(0, 5.5, room.center.z);
     decor.add(light);
 
